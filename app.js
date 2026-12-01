@@ -13,8 +13,23 @@ let currentPracticeKanji = null;
 let currentPracticeIdx = 0;
 let showGuide = true;
 let showNumbers = true;
-let modalStrokeTimer = null;
-let canvasStrokeTimer = null;
+const strokeAnimState = {
+  modal: { rafId: null, timerId: null },
+  canvas: { rafId: null, timerId: null }
+};
+
+function cancelStrokeAnimation(target) {
+  const state = strokeAnimState[target];
+  if (!state) return;
+  if (state.rafId) {
+    cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+  }
+  if (state.timerId) {
+    clearTimeout(state.timerId);
+    state.timerId = null;
+  }
+}
 
 // ==========================================================================
 // UTILITIES: ESCAPING, AUDIO (TTS), KANA-TO-ROMAJI
@@ -474,78 +489,166 @@ function getCenteredSvgTransform(groupEl, viewBoxSize) {
   };
 }
 
+function renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, activeIdx = -1) {
+  if (!numbersGroup) return;
+  const isDark = document.body.classList.contains('dark-theme');
+  const defaultFill = isDark ? '#e9d5ff' : '#2e1065';
+  const activeFill = '#d97706';
+  const halo = isDark ? '#12101a' : '#ffffff';
+
+  numbersGroup.innerHTML = strokePaths
+    .map((pathD, idx) => {
+      const pt = getStrokeStartPoint(pathD);
+      if (!pt) return '';
+      const x = Math.min(viewBoxSize - 18, Math.max(16, tx + pt.x * scale));
+      const y = Math.min(viewBoxSize - 16, Math.max(20, ty + pt.y * scale - 6));
+      const isActive = idx === activeIdx;
+      const fill = isActive ? activeFill : defaultFill;
+      const fontSize = isActive ? 16 : 14;
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" stroke="${halo}" stroke-width="3.5" paint-order="stroke" font-size="${fontSize}" font-weight="800" text-anchor="middle">${idx + 1}</text>`;
+    })
+    .join('');
+}
+
 function renderAnimatedStrokeSvg(container, strokePaths, viewBoxSize, baseWidth, activeWidth, timerRefName, onComplete) {
-  const stepDelay = viewBoxSize === 140 ? 450 : 550;
-  let strokeIdx = 0;
+  cancelStrokeAnimation(timerRefName);
 
-  const clearExistingTimer = () => {
-    if (timerRefName === 'modal' && modalStrokeTimer) {
-      clearTimeout(modalStrokeTimer);
-      modalStrokeTimer = null;
-    } else if (timerRefName === 'canvas' && canvasStrokeTimer) {
-      clearTimeout(canvasStrokeTimer);
-      canvasStrokeTimer = null;
-    }
-  };
+  const isModal = timerRefName === 'modal';
+  const isDark = isModal || document.body.classList.contains('dark-theme');
+  const baseColor = isModal ? '#ddd6fe' : isDark ? '#ddd6fe' : '#3b1d6e';
+  const ghostColor = isDark ? '#a78bfa' : '#3b1d6e';
+  const activeColor = '#f59e0b';
+  const penTipHalo = isDark ? '#140b24' : '#ffffff';
 
-  clearExistingTimer();
-
-  const allPathsHtml = strokePaths
-    .map(
-      (p) =>
-        `<path d="${escapeHtml(p)}" vector-effect="non-scaling-stroke" stroke="#a5b4fc" stroke-width="${baseWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none" visibility="hidden" />`
-    )
+  const ghostPathsHtml = strokePaths
+    .map((p) => `<path d="${escapeHtml(p)}" fill="none" />`)
+    .join('');
+  const animPathsHtml = strokePaths
+    .map((p) => `<path d="${escapeHtml(p)}" fill="none" />`)
     .join('');
 
-  container.innerHTML = `<svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;"><g class="stroke-paths-layer">${allPathsHtml}</g></svg>`;
+  container.innerHTML = `
+    <svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;">
+      <g class="stroke-ghost-layer" stroke="${ghostColor}" stroke-opacity="0.14" stroke-linecap="round" stroke-linejoin="round">${ghostPathsHtml}</g>
+      <g class="stroke-paths-layer" stroke-linecap="round" stroke-linejoin="round">${animPathsHtml}</g>
+      <g class="stroke-numbers-layer"></g>
+      <circle class="stroke-pen-tip" r="${isModal ? 3.8 : 7.5}" fill="${activeColor}" stroke="${penTipHalo}" stroke-width="${isModal ? 1.5 : 2.5}" visibility="hidden" />
+    </svg>
+  `;
 
-  const groupEl = container.querySelector('.stroke-paths-layer');
-  const { tx, ty, scale } = getCenteredSvgTransform(groupEl, viewBoxSize);
-  groupEl.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`);
+  const svgEl = container.querySelector('svg');
+  const ghostGroup = svgEl.querySelector('.stroke-ghost-layer');
+  const pathsGroup = svgEl.querySelector('.stroke-paths-layer');
+  const numbersGroup = svgEl.querySelector('.stroke-numbers-layer');
+  const penTip = svgEl.querySelector('.stroke-pen-tip');
 
-  const pathEls = Array.from(groupEl.querySelectorAll('path'));
-  const baseColor = timerRefName === 'modal' ? '#ddd6fe' : '#3b1d6e';
-  const activeColor = '#f59e0b';
+  const { tx, ty, scale } = getCenteredSvgTransform(pathsGroup, viewBoxSize);
+  const transformStr = `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`;
+  ghostGroup.setAttribute('transform', transformStr);
+  pathsGroup.setAttribute('transform', transformStr);
 
-  function drawStep() {
+  // Use local stroke widths so stroke-dasharray matches getTotalLength() identically in Safari/WebKit
+  const localBaseWidth = baseWidth / scale;
+  const localActiveWidth = activeWidth / scale;
+  ghostGroup.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+
+  const pathEls = Array.from(pathsGroup.querySelectorAll('path'));
+  const lengths = pathEls.map((el) => Math.max(1, el.getTotalLength()));
+
+  pathEls.forEach((el, i) => {
+    const len = lengths[i];
+    el.setAttribute('stroke', baseColor);
+    el.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+    el.style.strokeDasharray = `${len}`;
+    el.style.strokeDashoffset = `${len}`;
+    el.setAttribute('visibility', 'hidden');
+  });
+
+  if (!isModal && showNumbers) {
+    renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, 0);
+  }
+
+  const animState = strokeAnimState[timerRefName];
+  let strokeIdx = 0;
+
+  function animateNextStroke() {
     if (strokeIdx >= pathEls.length) {
+      if (penTip) penTip.setAttribute('visibility', 'hidden');
       pathEls.forEach((el) => {
         el.setAttribute('visibility', 'visible');
         el.setAttribute('stroke', baseColor);
-        el.setAttribute('stroke-width', String(baseWidth));
+        el.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+        el.style.strokeDashoffset = '0';
       });
+      if (!isModal && showNumbers) {
+        renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, -1);
+      }
       if (onComplete) onComplete();
       return;
     }
 
-    pathEls.forEach((el, i) => {
-      if (i <= strokeIdx) {
-        const isCurrent = i === strokeIdx;
-        el.setAttribute('visibility', 'visible');
-        el.setAttribute('stroke', isCurrent ? activeColor : baseColor);
-        el.setAttribute('stroke-width', String(isCurrent ? activeWidth : baseWidth));
-      } else {
-        el.setAttribute('visibility', 'hidden');
-      }
-    });
+    const currentEl = pathEls[strokeIdx];
+    const totalLen = lengths[strokeIdx];
+    const durationMs = isModal
+      ? Math.max(360, Math.min(1100, 240 + totalLen * 8))
+      : Math.max(460, Math.min(1450, 320 + totalLen * 10));
+    const pauseAfterMs = isModal ? 140 : 190;
 
-    strokeIdx++;
-    const nextTimer = setTimeout(drawStep, stepDelay);
-    if (timerRefName === 'modal') modalStrokeTimer = nextTimer;
-    else canvasStrokeTimer = nextTimer;
+    if (!isModal && showNumbers) {
+      renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, strokeIdx);
+    }
+
+    currentEl.setAttribute('visibility', 'visible');
+    currentEl.setAttribute('stroke', activeColor);
+    currentEl.setAttribute('stroke-width', localActiveWidth.toFixed(3));
+    currentEl.style.strokeDashoffset = `${totalLen}`;
+
+    let startTime = null;
+
+    function frame(timestamp) {
+      if (startTime === null) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const rawProgress = Math.min(1, elapsed / durationMs);
+      // Smooth sine ease-in-out for steady human handwriting motion
+      const eased = 0.5 - Math.cos(Math.PI * rawProgress) / 2;
+      const drawnLen = totalLen * eased;
+
+      currentEl.style.strokeDashoffset = `${Math.max(0, totalLen - drawnLen)}`;
+
+      if (penTip) {
+        try {
+          const pt = currentEl.getPointAtLength(drawnLen);
+          penTip.setAttribute('cx', (tx + pt.x * scale).toFixed(2));
+          penTip.setAttribute('cy', (ty + pt.y * scale).toFixed(2));
+          penTip.setAttribute('visibility', 'visible');
+        } catch (e) {}
+      }
+
+      if (rawProgress < 1) {
+        animState.rafId = requestAnimationFrame(frame);
+      } else {
+        animState.rafId = null;
+        currentEl.style.strokeDashoffset = '0';
+        currentEl.setAttribute('stroke', baseColor);
+        currentEl.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+        if (penTip) penTip.setAttribute('visibility', 'hidden');
+
+        strokeIdx++;
+        animState.timerId = setTimeout(animateNextStroke, pauseAfterMs);
+      }
+    }
+
+    animState.rafId = requestAnimationFrame(frame);
   }
 
-  drawStep();
+  animateNextStroke();
 }
 
 function animateModalStrokes(strokePaths) {
   const strokeContainer = document.getElementById('modal-stroke-svg-container');
   if (!strokeContainer) return;
 
-  if (modalStrokeTimer) {
-    clearTimeout(modalStrokeTimer);
-    modalStrokeTimer = null;
-  }
+  cancelStrokeAnimation('modal');
 
   if (!strokePaths || strokePaths.length === 0) {
     strokeContainer.innerHTML =
@@ -650,10 +753,7 @@ function openModal(id) {
 }
 
 function closeModal() {
-  if (modalStrokeTimer) {
-    clearTimeout(modalStrokeTimer);
-    modalStrokeTimer = null;
-  }
+  cancelStrokeAnimation('modal');
   const modal = document.getElementById('kanji-detail-modal');
   if (modal) modal.classList.add('hidden');
 }
@@ -932,10 +1032,7 @@ function renderPracticeSvgGuide() {
   const guideLayer = document.getElementById('svg-stroke-guide');
   if (!guideLayer || !currentPracticeKanji) return;
 
-  if (canvasStrokeTimer) {
-    clearTimeout(canvasStrokeTimer);
-    canvasStrokeTimer = null;
-  }
+  cancelStrokeAnimation('canvas');
 
   const strokePaths = currentPracticeKanji.strokePaths || [];
   if (!showGuide || strokePaths.length === 0) {
@@ -950,8 +1047,6 @@ function renderPracticeSvgGuide() {
 
   const isDark = document.body.classList.contains('dark-theme');
   const guideStrokeColor = isDark ? '#ddd6fe' : '#3b1d6e';
-  const numberFill = isDark ? '#ffffff' : '#2e1065';
-  const numberHalo = isDark ? '#12101a' : '#ffffff';
   guideLayer.style.opacity = isDark ? '0.28' : '0.24';
 
   const pathsHtml = strokePaths
@@ -976,15 +1071,7 @@ function renderPracticeSvgGuide() {
   pathsGroup.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`);
 
   if (showNumbers && numbersGroup) {
-    numbersGroup.innerHTML = strokePaths
-      .map((pathD, idx) => {
-        const pt = getStrokeStartPoint(pathD);
-        if (!pt) return '';
-        const x = Math.min(502, Math.max(16, tx + pt.x * scale));
-        const y = Math.min(504, Math.max(20, ty + pt.y * scale - 6));
-        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${numberFill}" stroke="${numberHalo}" stroke-width="3.5" paint-order="stroke" font-size="14" font-weight="800" text-anchor="middle">${idx + 1}</text>`;
-      })
-      .join('');
+    renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, 520, -1);
   }
 }
 
@@ -1002,7 +1089,7 @@ function playCanvasStrokeAnimation() {
   guideLayer.style.opacity = '1';
 
   renderAnimatedStrokeSvg(guideLayer, strokePaths, 520, 9, 12, 'canvas', () => {
-    canvasStrokeTimer = setTimeout(renderPracticeSvgGuide, 1000);
+    strokeAnimState.canvas.timerId = setTimeout(renderPracticeSvgGuide, 1000);
   });
 }
 
@@ -1416,10 +1503,8 @@ const TAB_METADATA = {
 };
 
 function switchTab(tabId) {
-  if (modalStrokeTimer) {
-    clearTimeout(modalStrokeTimer);
-    modalStrokeTimer = null;
-  }
+  cancelStrokeAnimation('modal');
+  cancelStrokeAnimation('canvas');
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
   document.querySelectorAll('.tab-page').forEach((p) => p.classList.remove('active'));
 

@@ -457,12 +457,6 @@ function renderGridPage() {
 // DETAIL MODAL WITH RADICALS, AUDIO & SEQUENTIAL STROKE ANIMATION
 // ==========================================================================
 
-function getStrokeStartPoint(pathD) {
-  const match = String(pathD || '').match(/^[Mm]\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);
-  if (!match) return null;
-  return { x: parseFloat(match[1]), y: parseFloat(match[2]) };
-}
-
 function getCenteredSvgTransform(groupEl, viewBoxSize) {
   let bbox = null;
   try {
@@ -489,23 +483,70 @@ function getCenteredSvgTransform(groupEl, viewBoxSize) {
   };
 }
 
-function renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, activeIdx = -1) {
+function getStrokeGeometryInfo(pathEl, tx, ty, scale) {
+  try {
+    const len = pathEl.getTotalLength();
+    if (!len || !Number.isFinite(len)) return null;
+    const p0 = pathEl.getPointAtLength(0);
+    const sampleDist = Math.min(len, Math.max(4, len * 0.18));
+    const p1 = pathEl.getPointAtLength(sampleDist);
+    const pEnd = pathEl.getPointAtLength(len);
+    const pPreEnd = pathEl.getPointAtLength(Math.max(0, len - Math.min(len * 0.18, 8)));
+
+    const startAngleDeg = (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI;
+    const endAngleDeg = (Math.atan2(pEnd.y - pPreEnd.y, pEnd.x - pPreEnd.x) * 180) / Math.PI;
+
+    return {
+      len,
+      start: { x: tx + p0.x * scale, y: ty + p0.y * scale },
+      end: { x: tx + pEnd.x * scale, y: ty + pEnd.y * scale },
+      startAngleDeg,
+      endAngleDeg
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function renderStrokeNumberBadges(numbersGroup, pathEls, tx, ty, scale, viewBoxSize, activeIdx = -1) {
   if (!numbersGroup) return;
   const isDark = document.body.classList.contains('dark-theme');
-  const defaultFill = isDark ? '#e9d5ff' : '#2e1065';
-  const activeFill = '#d97706';
-  const halo = isDark ? '#12101a' : '#ffffff';
+  const defaultColor = isDark ? '#e9d5ff' : '#2e1065';
+  const activeColor = '#d97706';
+  const badgeBg = isDark ? 'rgba(18, 16, 26, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+  const badgeBorder = isDark ? 'rgba(221, 214, 254, 0.32)' : 'rgba(59, 29, 110, 0.25)';
 
-  numbersGroup.innerHTML = strokePaths
-    .map((pathD, idx) => {
-      const pt = getStrokeStartPoint(pathD);
-      if (!pt) return '';
-      const x = Math.min(viewBoxSize - 18, Math.max(16, tx + pt.x * scale));
-      const y = Math.min(viewBoxSize - 16, Math.max(20, ty + pt.y * scale - 6));
+  numbersGroup.innerHTML = pathEls
+    .map((pathEl, idx) => {
+      const info = getStrokeGeometryInfo(pathEl, tx, ty, scale);
+      if (!info) return '';
+
       const isActive = idx === activeIdx;
-      const fill = isActive ? activeFill : defaultFill;
-      const fontSize = isActive ? 16 : 14;
-      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" stroke="${halo}" stroke-width="3.5" paint-order="stroke" font-size="${fontSize}" font-weight="800" text-anchor="middle">${idx + 1}</text>`;
+      const color = isActive ? activeColor : defaultColor;
+      const border = isActive ? activeColor : badgeBorder;
+      const labelNum = String(idx + 1);
+      const pillW = labelNum.length > 1 ? 31 : 25;
+      const pillH = 16;
+
+      // Offset badge slightly away from the start point so it stays clear of the stroke
+      const rad = (info.startAngleDeg * Math.PI) / 180;
+      const perpX = Math.sin(rad) * 13;
+      const perpY = -Math.cos(rad) * 13;
+      const bx = Math.min(viewBoxSize - pillW / 2 - 4, Math.max(pillW / 2 + 4, info.start.x + perpX));
+      const by = Math.min(viewBoxSize - pillH / 2 - 4, Math.max(pillH / 2 + 4, info.start.y + perpY));
+
+      const numX = bx - 4.5;
+      const arrowX = bx + (labelNum.length > 1 ? 7.5 : 5.5);
+
+      return `
+        <g class="stroke-badge" opacity="${activeIdx >= 0 && !isActive ? '0.45' : '1'}">
+          <circle cx="${info.start.x.toFixed(1)}" cy="${info.start.y.toFixed(1)}" r="${isActive ? 4 : 2.6}" fill="${color}" />
+          <path d="M-3,-2.5 L2.5,0 L-3,2.5" transform="translate(${info.end.x.toFixed(1)}, ${info.end.y.toFixed(1)}) rotate(${info.endAngleDeg.toFixed(1)})" fill="none" stroke="${color}" stroke-width="${isActive ? 2 : 1.4}" stroke-linecap="round" stroke-linejoin="round" opacity="${isActive ? 0.95 : 0.65}" />
+          <rect x="${(bx - pillW / 2).toFixed(1)}" y="${(by - pillH / 2).toFixed(1)}" width="${pillW}" height="${pillH}" rx="8" fill="${badgeBg}" stroke="${border}" stroke-width="${isActive ? 1.4 : 1}" />
+          <text x="${numX.toFixed(1)}" y="${(by + 3.6).toFixed(1)}" fill="${color}" font-size="10.5" font-weight="800" text-anchor="middle">${labelNum}</text>
+          <path d="M-3.2,0 L2.8,0 M0.6,-2.3 L3.1,0 L0.6,2.3" transform="translate(${arrowX.toFixed(1)}, ${by.toFixed(1)}) rotate(${info.startAngleDeg.toFixed(1)})" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      `;
     })
     .join('');
 }
@@ -518,90 +559,135 @@ function renderAnimatedStrokeSvg(container, strokePaths, viewBoxSize, baseWidth,
   const baseColor = isModal ? '#ddd6fe' : isDark ? '#ddd6fe' : '#3b1d6e';
   const ghostColor = isDark ? '#a78bfa' : '#3b1d6e';
   const activeColor = '#f59e0b';
+  const glowColor = isDark ? 'rgba(245, 158, 11, 0.34)' : 'rgba(245, 158, 11, 0.28)';
   const penTipHalo = isDark ? '#140b24' : '#ffffff';
 
-  const ghostPathsHtml = strokePaths
-    .map((p) => `<path d="${escapeHtml(p)}" fill="none" />`)
-    .join('');
-  const animPathsHtml = strokePaths
+  const pathsHtml = strokePaths
     .map((p) => `<path d="${escapeHtml(p)}" fill="none" />`)
     .join('');
 
   container.innerHTML = `
     <svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;">
-      <g class="stroke-ghost-layer" stroke="${ghostColor}" stroke-opacity="0.14" stroke-linecap="round" stroke-linejoin="round">${ghostPathsHtml}</g>
-      <g class="stroke-paths-layer" stroke-linecap="round" stroke-linejoin="round">${animPathsHtml}</g>
+      <g class="stroke-ghost-layer" stroke="${ghostColor}" stroke-opacity="0.13" stroke-linecap="round" stroke-linejoin="round">${pathsHtml}</g>
+      <g class="stroke-glow-layer" stroke="${glowColor}" stroke-linecap="round" stroke-linejoin="round">${pathsHtml}</g>
+      <g class="stroke-paths-layer" stroke-linecap="round" stroke-linejoin="round">${pathsHtml}</g>
+      <g class="stroke-guides-layer"></g>
       <g class="stroke-numbers-layer"></g>
-      <circle class="stroke-pen-tip" r="${isModal ? 3.8 : 7.5}" fill="${activeColor}" stroke="${penTipHalo}" stroke-width="${isModal ? 1.5 : 2.5}" visibility="hidden" />
+      <g class="stroke-pen-tip" visibility="hidden">
+        <circle r="${isModal ? 6 : 12}" fill="${activeColor}" fill-opacity="0.24" />
+        <circle r="${isModal ? 3.5 : 6.8}" fill="${activeColor}" stroke="${penTipHalo}" stroke-width="${isModal ? 1.5 : 2.2}" />
+      </g>
     </svg>
   `;
 
   const svgEl = container.querySelector('svg');
   const ghostGroup = svgEl.querySelector('.stroke-ghost-layer');
+  const glowGroup = svgEl.querySelector('.stroke-glow-layer');
   const pathsGroup = svgEl.querySelector('.stroke-paths-layer');
+  const guidesLayer = svgEl.querySelector('.stroke-guides-layer');
   const numbersGroup = svgEl.querySelector('.stroke-numbers-layer');
   const penTip = svgEl.querySelector('.stroke-pen-tip');
 
   const { tx, ty, scale } = getCenteredSvgTransform(pathsGroup, viewBoxSize);
   const transformStr = `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`;
   ghostGroup.setAttribute('transform', transformStr);
+  glowGroup.setAttribute('transform', transformStr);
   pathsGroup.setAttribute('transform', transformStr);
 
-  // Use local stroke widths so stroke-dasharray matches getTotalLength() identically in Safari/WebKit
+  // Use local stroke widths + SVG attributes so stroke-dashoffset animates identically across Safari/iPadOS & Chrome
   const localBaseWidth = baseWidth / scale;
   const localActiveWidth = activeWidth / scale;
+  const localGlowWidth = (activeWidth + (isModal ? 4 : 9)) / scale;
   ghostGroup.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+  glowGroup.setAttribute('stroke-width', localGlowWidth.toFixed(3));
 
   const pathEls = Array.from(pathsGroup.querySelectorAll('path'));
-  const lengths = pathEls.map((el) => Math.max(1, el.getTotalLength()));
-
-  pathEls.forEach((el, i) => {
-    const len = lengths[i];
-    el.setAttribute('stroke', baseColor);
-    el.setAttribute('stroke-width', localBaseWidth.toFixed(3));
-    el.style.strokeDasharray = `${len}`;
-    el.style.strokeDashoffset = `${len}`;
-    el.setAttribute('visibility', 'hidden');
+  const glowEls = Array.from(glowGroup.querySelectorAll('path'));
+  const lengths = pathEls.map((el) => {
+    try {
+      return Math.max(1, el.getTotalLength());
+    } catch (e) {
+      return 1;
+    }
   });
 
+  const hidePath = (el, len) => {
+    const dash = (len + 2).toFixed(2);
+    el.setAttribute('stroke-dasharray', `${dash} ${dash}`);
+    el.setAttribute('stroke-dashoffset', dash);
+    el.setAttribute('visibility', 'hidden');
+  };
+
+  pathEls.forEach((el, i) => {
+    el.setAttribute('stroke', baseColor);
+    el.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+    hidePath(el, lengths[i]);
+  });
+  glowEls.forEach((el, i) => hidePath(el, lengths[i]));
+
   if (!isModal && showNumbers) {
-    renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, 0);
+    renderStrokeNumberBadges(numbersGroup, pathEls, tx, ty, scale, viewBoxSize, 0);
   }
 
   const animState = strokeAnimState[timerRefName];
   let strokeIdx = 0;
 
+  function renderActiveEndpointGuides(pathEl) {
+    if (!guidesLayer) return;
+    const info = getStrokeGeometryInfo(pathEl, tx, ty, scale);
+    if (!info) {
+      guidesLayer.innerHTML = '';
+      return;
+    }
+    const rStart = isModal ? 2.4 : 4.2;
+    const rEnd = isModal ? 3.2 : 5.8;
+    guidesLayer.innerHTML = `
+      <circle cx="${info.start.x.toFixed(1)}" cy="${info.start.y.toFixed(1)}" r="${rStart}" fill="${activeColor}" />
+      <circle cx="${info.end.x.toFixed(1)}" cy="${info.end.y.toFixed(1)}" r="${rEnd}" fill="none" stroke="${activeColor}" stroke-width="${isModal ? 1.2 : 1.8}" stroke-dasharray="2.5 2" opacity="0.85" />
+    `;
+  }
+
   function animateNextStroke() {
     if (strokeIdx >= pathEls.length) {
       if (penTip) penTip.setAttribute('visibility', 'hidden');
+      if (guidesLayer) guidesLayer.innerHTML = '';
       pathEls.forEach((el) => {
         el.setAttribute('visibility', 'visible');
         el.setAttribute('stroke', baseColor);
         el.setAttribute('stroke-width', localBaseWidth.toFixed(3));
-        el.style.strokeDashoffset = '0';
+        el.setAttribute('stroke-dashoffset', '0');
       });
+      glowEls.forEach((el) => el.setAttribute('visibility', 'hidden'));
       if (!isModal && showNumbers) {
-        renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, -1);
+        renderStrokeNumberBadges(numbersGroup, pathEls, tx, ty, scale, viewBoxSize, -1);
       }
       if (onComplete) onComplete();
       return;
     }
 
     const currentEl = pathEls[strokeIdx];
+    const currentGlowEl = glowEls[strokeIdx];
     const totalLen = lengths[strokeIdx];
     const durationMs = isModal
-      ? Math.max(360, Math.min(1100, 240 + totalLen * 8))
-      : Math.max(460, Math.min(1450, 320 + totalLen * 10));
-    const pauseAfterMs = isModal ? 140 : 190;
+      ? Math.max(400, Math.min(1200, 280 + totalLen * 9))
+      : Math.max(520, Math.min(1600, 380 + totalLen * 11.5));
+    const pauseAfterMs = isModal ? 160 : 220;
 
     if (!isModal && showNumbers) {
-      renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, viewBoxSize, strokeIdx);
+      renderStrokeNumberBadges(numbersGroup, pathEls, tx, ty, scale, viewBoxSize, strokeIdx);
     }
+    renderActiveEndpointGuides(currentEl);
 
+    const dash = totalLen + 2;
     currentEl.setAttribute('visibility', 'visible');
     currentEl.setAttribute('stroke', activeColor);
     currentEl.setAttribute('stroke-width', localActiveWidth.toFixed(3));
-    currentEl.style.strokeDashoffset = `${totalLen}`;
+    currentEl.setAttribute('stroke-dashoffset', dash.toFixed(2));
+
+    if (currentGlowEl) {
+      currentGlowEl.setAttribute('visibility', 'visible');
+      currentGlowEl.setAttribute('stroke-dashoffset', dash.toFixed(2));
+    }
 
     let startTime = null;
 
@@ -611,15 +697,18 @@ function renderAnimatedStrokeSvg(container, strokePaths, viewBoxSize, baseWidth,
       const rawProgress = Math.min(1, elapsed / durationMs);
       // Smooth sine ease-in-out for steady human handwriting motion
       const eased = 0.5 - Math.cos(Math.PI * rawProgress) / 2;
-      const drawnLen = totalLen * eased;
+      const drawnLen = Math.max(0.5, totalLen * eased);
+      const offsetVal = Math.max(0, dash - drawnLen).toFixed(2);
 
-      currentEl.style.strokeDashoffset = `${Math.max(0, totalLen - drawnLen)}`;
+      currentEl.setAttribute('stroke-dashoffset', offsetVal);
+      if (currentGlowEl) {
+        currentGlowEl.setAttribute('stroke-dashoffset', offsetVal);
+      }
 
       if (penTip) {
         try {
-          const pt = currentEl.getPointAtLength(drawnLen);
-          penTip.setAttribute('cx', (tx + pt.x * scale).toFixed(2));
-          penTip.setAttribute('cy', (ty + pt.y * scale).toFixed(2));
+          const pt = currentEl.getPointAtLength(Math.min(totalLen, drawnLen));
+          penTip.setAttribute('transform', `translate(${(tx + pt.x * scale).toFixed(2)}, ${(ty + pt.y * scale).toFixed(2)})`);
           penTip.setAttribute('visibility', 'visible');
         } catch (e) {}
       }
@@ -628,9 +717,10 @@ function renderAnimatedStrokeSvg(container, strokePaths, viewBoxSize, baseWidth,
         animState.rafId = requestAnimationFrame(frame);
       } else {
         animState.rafId = null;
-        currentEl.style.strokeDashoffset = '0';
+        currentEl.setAttribute('stroke-dashoffset', '0');
         currentEl.setAttribute('stroke', baseColor);
         currentEl.setAttribute('stroke-width', localBaseWidth.toFixed(3));
+        if (currentGlowEl) currentGlowEl.setAttribute('visibility', 'hidden');
         if (penTip) penTip.setAttribute('visibility', 'hidden');
 
         strokeIdx++;
@@ -1071,7 +1161,8 @@ function renderPracticeSvgGuide() {
   pathsGroup.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`);
 
   if (showNumbers && numbersGroup) {
-    renderStrokeNumberBadges(numbersGroup, strokePaths, tx, ty, scale, 520, -1);
+    const pathEls = Array.from(pathsGroup.querySelectorAll('path'));
+    renderStrokeNumberBadges(numbersGroup, pathEls, tx, ty, scale, 520, -1);
   }
 }
 

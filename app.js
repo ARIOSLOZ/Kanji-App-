@@ -134,6 +134,14 @@ const KANA_MAP = {
   きゃ: 'kya', きゅ: 'kyu', きょ: 'kyo',
   しゃ: 'sha', しゅ: 'shu', しょ: 'sho',
   ちゃ: 'cha', ちゅ: 'chu', ちょ: 'cho',
+  にゃ: 'nya', にゅ: 'nyu', にょ: 'nyo',
+  ひゃ: 'hya', ひゅ: 'hyu', ひょ: 'hyo',
+  みゃ: 'mya', みゅ: 'myu', みょ: 'myo',
+  りゃ: 'rya', りゅ: 'ryu', りょ: 'ryo',
+  ぎゃ: 'gya', ぎゅ: 'gyu', ぎょ: 'gyo',
+  じゃ: 'ja', じゅ: 'ju', じょ: 'jo',
+  びゃ: 'bya', びゅ: 'byu', びょ: 'byo',
+  ぴゃ: 'pya', ぴゅ: 'pyu', ぴょ: 'pyo',
 
   ア: 'a', イ: 'i', ウ: 'u', エ: 'e', オ: 'o',
   カ: 'ka', キ: 'ki', ク: 'ku', ケ: 'ke', コ: 'ko',
@@ -149,7 +157,18 @@ const KANA_MAP = {
   ザ: 'za', ジ: 'ji', ズ: 'zu', ゼ: 'ze', ゾ: 'zo',
   ダ: 'da', ヂ: 'ji', ヅ: 'zu', デ: 'de', ド: 'do',
   バ: 'ba', ビ: 'bi', ブ: 'bu', ベ: 'be', ボ: 'bo',
-  パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po'
+  パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po',
+  キャ: 'kya', キュ: 'kyu', キョ: 'kyo',
+  シャ: 'sha', シュ: 'shu', ショ: 'sho',
+  チャ: 'cha', チュ: 'chu', チョ: 'cho',
+  ニャ: 'nya', ニュ: 'nyu', ニョ: 'nyo',
+  ヒャ: 'hya', ヒュ: 'hyu', ヒョ: 'hyo',
+  ミャ: 'mya', ミュ: 'myu', ミョ: 'myo',
+  リャ: 'rya', リュ: 'ryu', リョ: 'ryo',
+  ギャ: 'gya', ギュ: 'gyu', ギョ: 'gyo',
+  ジャ: 'ja', ジュ: 'ju', ジョ: 'jo',
+  ビャ: 'bya', ビュ: 'byu', ビョ: 'byo',
+  ピャ: 'pya', ピュ: 'pyu', ピョ: 'pyo'
 };
 
 function kanaToRomaji(kana) {
@@ -158,6 +177,16 @@ function kanaToRomaji(kana) {
   let res = '';
   let i = 0;
   while (i < str.length) {
+    const ch = str.substr(i, 1);
+    if ((ch === 'っ' || ch === 'ッ') && i + 1 < str.length) {
+      const nextPair = str.substr(i + 1, 2);
+      const nextRomaji = KANA_MAP[nextPair] || KANA_MAP[str.substr(i + 1, 1)] || '';
+      if (nextRomaji) {
+        res += nextRomaji[0];
+        i++;
+        continue;
+      }
+    }
     if (i + 1 < str.length) {
       const pair = str.substr(i, 2);
       if (KANA_MAP[pair]) {
@@ -166,8 +195,7 @@ function kanaToRomaji(kana) {
         continue;
       }
     }
-    const single = str.substr(i, 1);
-    res += KANA_MAP[single] || single;
+    res += KANA_MAP[ch] || ch;
     i++;
   }
   return res;
@@ -928,7 +956,7 @@ function drawCanvasSegment(prev, curr) {
   ctx.lineWidth = dynamicWidth;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = document.body.classList.contains('light-theme') ? '#1e1b4b' : '#a5b4fc';
+  ctx.strokeStyle = document.body.classList.contains('dark-theme') ? '#e9d5ff' : '#09090b';
 
   ctx.beginPath();
   ctx.moveTo(prev.x, prev.y);
@@ -1002,10 +1030,29 @@ function markCurrentReviewed() {
 // ==========================================================================
 
 let quizPool = [];
+let quizDistractorPool = [];
 let quizMode = 'meaning';
 let isInfinite = false;
 let quizIndex = 0;
 let quizScore = 0;
+
+function hasValidQuizMeaning(item) {
+  if (!item || typeof item.meaning !== 'string') return false;
+  const trimmed = item.meaning.trim();
+  if (!trimmed || trimmed === 'Meaning N/A') return false;
+  return !/^(Japanese|Classical)\s+Character\b/i.test(trimmed);
+}
+
+function hasValidQuizReading(item) {
+  if (!item) return false;
+  const hasKun = Array.isArray(item.kunyomi) && item.kunyomi.some((r) => Boolean(r && r.trim()));
+  const hasOn = Array.isArray(item.onyomi) && item.onyomi.some((r) => Boolean(r && r.trim()));
+  return hasKun || hasOn;
+}
+
+function isQuizEligible(item) {
+  return hasValidQuizMeaning(item) && hasValidQuizReading(item);
+}
 
 function initQuizEngine() {
   setupChips('quiz-level-chips');
@@ -1060,12 +1107,15 @@ function startQuiz() {
   isInfinite = countVal === 'infinite';
   const count = isInfinite ? 9999 : parseInt(countVal, 10);
 
-  let pool = [...fullDataset];
+  let pool = fullDataset.filter(isQuizEligible);
   if (level !== 'all') {
-    pool = pool.filter((k) => k && k.jlpt === level);
+    pool = pool.filter((k) => k.jlpt === level);
   }
-  if (pool.length < 4) pool = [...fullDataset];
+  if (pool.length < 4) {
+    pool = fullDataset.filter(isQuizEligible);
+  }
 
+  quizDistractorPool = [...pool];
   pool.sort(() => 0.5 - Math.random());
   quizPool = isInfinite ? pool : pool.slice(0, Math.min(count, pool.length));
 
@@ -1106,14 +1156,20 @@ function renderQuizStep() {
     : `Meaning: ${target.meaning || ''}`;
 
   const wrongSet = new Set();
-  while (wrongSet.size < 3 && fullDataset.length > 3) {
-    const rand = fullDataset[Math.floor(Math.random() * fullDataset.length)];
-    if (rand && rand.id !== target.id) {
+  const distractorSource =
+    quizDistractorPool.length >= 4 ? quizDistractorPool : fullDataset.filter(isQuizEligible);
+  let attempts = 0;
+  const maxAttempts = distractorSource.length * 4;
+
+  while (wrongSet.size < 3 && distractorSource.length > 1 && attempts < maxAttempts) {
+    attempts++;
+    const rand = distractorSource[Math.floor(Math.random() * distractorSource.length)];
+    if (rand && rand.id !== target.id && isQuizEligible(rand)) {
       const rKun = Array.isArray(rand.kunyomi) ? rand.kunyomi : [];
       const rOn = Array.isArray(rand.onyomi) ? rand.onyomi : [];
       const wrongVal = isMeaning
-        ? rand.meaning || 'N/A'
-        : formatReadingWithRomaji(rKun[0] || rOn[0] || 'N/A');
+        ? rand.meaning.trim()
+        : formatReadingWithRomaji(rKun[0] || rOn[0]);
       if (wrongVal && wrongVal !== correctAnswer) wrongSet.add(wrongVal);
     }
   }
@@ -1268,6 +1324,29 @@ function renderStatsTab() {
 // NAVIGATION & GLOBAL EVENT BINDINGS
 // ==========================================================================
 
+const TAB_METADATA = {
+  'tab-quiz': {
+    title: 'Interactive Quiz',
+    subtitle: 'Test your knowledge of Kanji meanings, readings, and JLPT levels'
+  },
+  'tab-explorer': {
+    title: 'Kanji Library',
+    subtitle: 'Master Japanese Kanji with stroke order, audio readings, and personalized vocabulary'
+  },
+  'tab-practice': {
+    title: 'Stroke Practice',
+    subtitle: 'Practice writing with Apple Pencil, stroke guides, and animated stroke order'
+  },
+  'tab-flashcards': {
+    title: 'SRS Flashcards',
+    subtitle: 'Retain Kanji efficiently with spaced repetition review sessions'
+  },
+  'tab-stats': {
+    title: 'Stats & Progress',
+    subtitle: 'Track your JLPT mastery, review history, and quiz accuracy'
+  }
+};
+
 function switchTab(tabId) {
   if (modalStrokeTimer) {
     clearTimeout(modalStrokeTimer);
@@ -1281,10 +1360,33 @@ function switchTab(tabId) {
   const activePage = document.getElementById(tabId);
   if (activePage) activePage.classList.add('active');
 
+  const meta = TAB_METADATA[tabId];
+  if (meta) {
+    const titleEl = document.getElementById('page-title');
+    const subEl = document.getElementById('page-subtitle');
+    if (titleEl) titleEl.textContent = meta.title;
+    if (subEl) subEl.textContent = meta.subtitle;
+  }
+
   if (tabId === 'tab-stats') {
     renderStatsTab();
   } else if (tabId === 'tab-flashcards') {
     renderCurrentFlashcard();
+  }
+}
+
+function setSidebarCollapsed(collapsed) {
+  const appEl = document.getElementById('app');
+  const toggleBtn = document.getElementById('sidebar-toggle-btn');
+  if (!appEl) return;
+
+  appEl.classList.toggle('sidebar-hidden', collapsed);
+  localStorage.setItem('lkj_sidebar_hidden', collapsed ? '1' : '0');
+
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    toggleBtn.title = collapsed ? 'Show Sidebar' : 'Hide Sidebar';
+    toggleBtn.innerHTML = `<i class="fa-solid fa-${collapsed ? 'bars' : 'angles-left'}"></i>`;
   }
 }
 
@@ -1382,14 +1484,29 @@ function bindStaticEvents() {
     btn.onclick = () => switchTab(btn.getAttribute('data-tab'));
   });
 
+  // Sidebar Toggle
+  const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+  if (sidebarToggleBtn) {
+    const savedCollapsed = localStorage.getItem('lkj_sidebar_hidden') === '1';
+    setSidebarCollapsed(savedCollapsed);
+    sidebarToggleBtn.onclick = () => {
+      const appEl = document.getElementById('app');
+      const isHidden = appEl && appEl.classList.contains('sidebar-hidden');
+      setSidebarCollapsed(!isHidden);
+    };
+  }
+
   // Theme Toggle
   const themeToggle = document.getElementById('theme-toggle');
   if (themeToggle) {
     themeToggle.onclick = () => {
       document.body.classList.toggle('light-theme');
       document.body.classList.toggle('dark-theme');
-      const isLight = document.body.classList.contains('light-theme');
-      themeToggle.innerHTML = `<i class="fa-solid fa-${isLight ? 'sun' : 'moon'}"></i>`;
+      const isDark = document.body.classList.contains('dark-theme');
+      themeToggle.innerHTML = `<i class="fa-solid fa-${isDark ? 'sun' : 'moon'}"></i>`;
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+      redrawAllStrokes();
     };
   }
 }

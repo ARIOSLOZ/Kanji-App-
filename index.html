@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Kanji iPad">
-  <meta name="theme-color" content="#0d0f17">
-  <title>漢字 Master - Japanese Kanji Learning for iPad</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="LKJ">
+  <meta name="theme-color" content="#ffffff">
+  <title>LKJ</title>
 
   <!-- Google Fonts & FontAwesome -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,45 +16,54 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="dark-theme">
+<body class="light-theme">
   <!-- App Shell Container -->
   <div id="app" class="app-container">
 
     <!-- Sidebar / Navigation Rail -->
-    <nav class="nav-rail">
-      <div class="brand">
-        <div class="brand-symbol">漢</div>
-        <div class="brand-text">
-          <span class="brand-title">漢字 MASTER</span>
-          <span class="brand-sub">iPad Pro Edition</span>
+    <nav class="nav-rail" id="nav-rail">
+      <div>
+        <div class="brand">
+          <div class="brand-symbol" aria-label="Kawa river calligraphy logo">
+            <svg class="brand-kawa-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="川">
+              <!-- Traditional calligraphy brush strokes for 川 (kawa / river) -->
+              <path d="M29 18 C34 19 37 23 35 28 C33 46 31 64 16 83 C14 85 12 83 14 80 C24 62 26 44 25 24 C25 20 26 18 29 18 Z" fill="#09090b"/>
+              <path d="M51 24 C56 25 58 28 57 33 C56 46 56 59 55 71 C55 75 49 76 48 72 C48 59 48 45 47 30 C47 26 48 24 51 24 Z" fill="#09090b"/>
+              <path d="M74 14 C80 15 82 18 81 24 C80 44 80 65 79 84 C79 88 73 89 72 84 C72 64 72 43 71 21 C71 16 72 14 74 14 Z" fill="#09090b"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-title">LKJ</span>
+            <span class="brand-sub">Kanji Studio</span>
+          </div>
         </div>
-      </div>
 
-      <div class="nav-links">
-        <button class="nav-btn active" data-tab="tab-explorer" id="nav-explorer">
-          <i class="fa-solid fa-book-bookmark"></i>
-          <span>Kanji Library</span>
-        </button>
+        <div class="nav-links">
+          <button class="nav-btn active" data-tab="tab-quiz" id="nav-quiz">
+            <i class="fa-solid fa-graduation-cap"></i>
+            <span>Interactive Quiz</span>
+          </button>
 
-        <button class="nav-btn" data-tab="tab-flashcards" id="nav-flashcards">
-          <i class="fa-solid fa-layer-group"></i>
-          <span>SRS Flashcards</span>
-        </button>
+          <button class="nav-btn" data-tab="tab-explorer" id="nav-explorer">
+            <i class="fa-solid fa-book-bookmark"></i>
+            <span>Kanji Library</span>
+          </button>
 
-        <button class="nav-btn" data-tab="tab-practice" id="nav-practice">
-          <i class="fa-solid fa-pen-nib"></i>
-          <span>Stroke Practice</span>
-        </button>
+          <button class="nav-btn" data-tab="tab-practice" id="nav-practice">
+            <i class="fa-solid fa-pen-nib"></i>
+            <span>Stroke Practice</span>
+          </button>
 
-        <button class="nav-btn" data-tab="tab-quiz" id="nav-quiz">
-          <i class="fa-solid fa-graduation-cap"></i>
-          <span>Interactive Quiz</span>
-        </button>
+          <button class="nav-btn" data-tab="tab-flashcards" id="nav-flashcards">
+            <i class="fa-solid fa-layer-group"></i>
+            <span>SRS Flashcards</span>
+          </button>
 
-        <button class="nav-btn" data-tab="tab-stats" id="nav-stats">
-          <i class="fa-solid fa-chart-pie"></i>
-          <span>Stats & Progress</span>
-        </button>
+          <button class="nav-btn" data-tab="tab-stats" id="nav-stats">
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Stats & Progress</span>
+          </button>
+        </div>
       </div>
 
       <div class="nav-footer">
@@ -73,9 +82,14 @@
 
       <!-- HEADER / APP BAR -->
       <header class="top-header">
-        <div class="header-welcome">
-          <h1 id="page-title">Kanji Library</h1>
-          <p id="page-subtitle">Master Japanese Kanji with stroke order, audio readings, and personalized vocabulary</p>
+        <div class="header-left">
+          <button id="sidebar-toggle-btn" class="sidebar-toggle-btn" title="Toggle Sidebar" aria-label="Toggle Sidebar" aria-expanded="true">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div class="header-welcome">
+            <h1 id="page-title">Interactive Quiz</h1>
+            <p id="page-subtitle">Test your knowledge of Kanji meanings, readings, and JLPT levels</p>
+          </div>
         </div>
 
         <div class="header-stats-quick">
@@ -94,8 +108,90 @@
         </div>
       </header>
 
-      <!-- VIEW 1: KANJI EXPLORER -->
-      <section id="tab-explorer" class="tab-page active">
+      <!-- VIEW 1: INTERACTIVE QUIZ SECTION -->
+      <section id="tab-quiz" class="tab-page active">
+        <div id="quiz-start-screen" class="quiz-container glass-panel">
+          <div class="quiz-header-hero">
+            <div class="quiz-icon-hero"><i class="fa-solid fa-graduation-cap"></i></div>
+            <h2>Kanji Mastery Quiz</h2>
+            <p>Test your knowledge of Japanese Kanji meanings, Hiragana readings, and vocabulary with interactive multiple-choice questions.</p>
+          </div>
+
+          <div class="quiz-setup-box">
+            <div class="setup-row">
+              <label><i class="fa-solid fa-filter"></i> Target Level:</label>
+              <div class="chip-group" id="quiz-level-chips">
+                <button class="chip active" data-level="all">All Levels</button>
+                <button class="chip" data-level="N5">JLPT N5</button>
+                <button class="chip" data-level="N4">JLPT N4</button>
+                <button class="chip" data-level="N3">JLPT N3</button>
+                <button class="chip" data-level="N2">JLPT N2</button>
+                <button class="chip" data-level="N1">JLPT N1</button>
+              </div>
+            </div>
+
+            <div class="setup-row">
+              <label><i class="fa-solid fa-list-ol"></i> Question Count:</label>
+              <div class="chip-group" id="quiz-count-chips">
+                <button class="chip active" data-count="5">5 Questions</button>
+                <button class="chip" data-count="10">10 Questions</button>
+                <button class="chip" data-count="20">20 Questions</button>
+                <button class="chip" data-count="infinite">Infinite Loop (∞)</button>
+              </div>
+            </div>
+
+            <div class="setup-row">
+              <label><i class="fa-solid fa-sliders"></i> Quiz Mode:</label>
+              <div class="chip-group" id="quiz-type-chips">
+                <button class="chip active" data-type="meaning">Kanji → English Meaning</button>
+                <button class="chip" data-type="reading">Kanji → Kana (Hiragana)</button>
+                <button class="chip" data-type="mixed">Mixed Challenge</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="start-quiz-btn" class="btn btn-primary btn-xl">
+            <i class="fa-solid fa-play"></i> Start Quiz Now
+          </button>
+        </div>
+
+        <div id="quiz-active-screen" class="quiz-container glass-panel hidden">
+          <div class="quiz-status-bar">
+            <span>Question <strong id="quiz-current-step">1</strong> of <strong id="quiz-total-step">5</strong></span>
+            <span>Score: <strong id="quiz-current-score" class="text-gold">0</strong></span>
+            <button id="end-infinite-quiz-btn" class="btn btn-secondary btn-sm hidden">Finish Session</button>
+          </div>
+
+          <div class="quiz-question-card">
+            <span class="quiz-prompt-subtitle" id="quiz-prompt-label"></span>
+            <div class="quiz-kanji-target" id="quiz-kanji-prompt"></div>
+            <div class="quiz-hint-readings" id="quiz-prompt-hint"></div>
+          </div>
+
+          <div class="quiz-options-grid" id="quiz-options-container"></div>
+
+          <div id="quiz-feedback-box" class="quiz-feedback-box hidden">
+            <div id="quiz-feedback-msg" class="quiz-feedback-msg"></div>
+            <button id="quiz-next-question-btn" class="btn btn-primary">Next Question <i class="fa-solid fa-arrow-right"></i></button>
+          </div>
+        </div>
+
+        <div id="quiz-results-screen" class="quiz-container glass-panel hidden">
+          <div class="quiz-results-inner">
+            <i class="fa-solid fa-trophy text-gold quiz-results-icon"></i>
+            <h2 id="quiz-result-title"></h2>
+            <p id="quiz-result-summary"></p>
+
+            <div class="quiz-results-actions">
+              <button id="quiz-retry-btn" class="btn btn-secondary"><i class="fa-solid fa-rotate-right"></i> Try Again</button>
+              <button id="quiz-finish-btn" class="btn btn-primary"><i class="fa-solid fa-house"></i> Return to Library</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: KANJI EXPLORER -->
+      <section id="tab-explorer" class="tab-page">
         <div class="filter-bar glass-panel">
           <div class="search-box">
             <i class="fa-solid fa-magnifying-glass search-icon"></i>
@@ -125,7 +221,79 @@
         <div id="kanji-grid" class="kanji-grid-container"></div>
       </section>
 
-      <!-- VIEW 2: 3D SPACED REPETITION (SRS) FLASHCARD MODE -->
+      <!-- VIEW 3: STROKE PRACTICE -->
+      <section id="tab-practice" class="tab-page">
+        <div class="practice-layout">
+          <div class="practice-header glass-panel">
+            <div class="practice-kanji-info">
+              <span id="practice-kanji-display" class="kanji-large-preview"></span>
+              <div class="practice-details-mini">
+                <h2 id="practice-kanji-meaning"></h2>
+                <div class="readings-inline">
+                  <span class="badge onyomi">On: <strong id="practice-kanji-onyomi"></strong></span>
+                  <span class="badge kunyomi">Kun: <strong id="practice-kanji-kunyomi"></strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="practice-nav-controls">
+              <button id="practice-prev-btn" class="btn btn-secondary"><i class="fa-solid fa-chevron-left"></i> Prev</button>
+              <button id="practice-audio-btn" class="btn btn-secondary" title="Listen Pronunciation"><i class="fa-solid fa-volume-high"></i></button>
+              <button id="practice-next-btn" class="btn btn-secondary">Next <i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+          </div>
+
+          <div class="practice-workspace">
+            <div class="canvas-toolbar glass-panel">
+              <div class="tool-group">
+                <span class="tool-label">Guide Settings</span>
+                <button id="toggle-guide-btn" class="tool-btn active" title="Toggle Watermark Stroke Order Guide">
+                  <i class="fa-solid fa-eye"></i>
+                  <span>Guide: ON</span>
+                </button>
+                <button id="toggle-numbers-btn" class="tool-btn active" title="Toggle Stroke Order Numbers">
+                  <i class="fa-solid fa-list-ol"></i>
+                  <span>Numbers: ON</span>
+                </button>
+              </div>
+
+              <div class="tool-group">
+                <span class="tool-label">Canvas Actions</span>
+                <button id="canvas-play-animation" class="tool-btn accent" title="Play Animated Stroke Order">
+                  <i class="fa-solid fa-play"></i>
+                  <span>Animate Strokes</span>
+                </button>
+                <button id="canvas-undo-btn" class="tool-btn" title="Undo Last Stroke">
+                  <i class="fa-solid fa-rotate-left"></i>
+                  <span>Undo Stroke</span>
+                </button>
+                <button id="canvas-clear-btn" class="tool-btn danger" title="Clear Canvas">
+                  <i class="fa-solid fa-eraser"></i>
+                  <span>Clear Drawing</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-card glass-panel">
+              <div class="canvas-wrapper" id="canvas-wrapper">
+                <div id="svg-stroke-guide"></div>
+                <canvas id="practice-canvas" width="520" height="520"></canvas>
+              </div>
+
+              <div class="canvas-actions">
+                <span id="pencil-touch-feedback" class="pencil-feedback">
+                  <i class="fa-solid fa-pencil"></i> Touch & Apple Pencil Ready
+                </span>
+                <button id="mark-mastered-btn" class="btn btn-success">
+                  <i class="fa-solid fa-check"></i> Mark Reviewed (+1)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: 3D SPACED REPETITION (SRS) FLASHCARD MODE -->
       <section id="tab-flashcards" class="tab-page">
         <div class="flashcard-layout">
           <div class="flashcard-top-bar glass-panel">
@@ -224,160 +392,6 @@
                 <div class="stat-pill"><i class="fa-solid fa-fire text-accent"></i> Retention: <strong id="srs-session-accuracy">100%</strong></div>
               </div>
               <button class="btn btn-primary" id="srs-practice-more-btn"><i class="fa-solid fa-layer-group"></i> Practice More Cards</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW 3: STROKE PRACTICE -->
-      <section id="tab-practice" class="tab-page">
-        <div class="practice-layout">
-          <div class="practice-header glass-panel">
-            <div class="practice-kanji-info">
-              <span id="practice-kanji-display" class="kanji-large-preview"></span>
-              <div class="practice-details-mini">
-                <h2 id="practice-kanji-meaning"></h2>
-                <div class="readings-inline">
-                  <span class="badge onyomi">On: <strong id="practice-kanji-onyomi"></strong></span>
-                  <span class="badge kunyomi">Kun: <strong id="practice-kanji-kunyomi"></strong></span>
-                </div>
-              </div>
-            </div>
-
-            <div class="practice-nav-controls">
-              <button id="practice-prev-btn" class="btn btn-secondary"><i class="fa-solid fa-chevron-left"></i> Prev</button>
-              <button id="practice-audio-btn" class="btn btn-secondary" title="Listen Pronunciation"><i class="fa-solid fa-volume-high"></i></button>
-              <button id="practice-next-btn" class="btn btn-secondary">Next <i class="fa-solid fa-chevron-right"></i></button>
-            </div>
-          </div>
-
-          <div class="practice-workspace">
-            <div class="canvas-toolbar glass-panel">
-              <div class="tool-group">
-                <span class="tool-label">Guide Settings</span>
-                <button id="toggle-guide-btn" class="tool-btn active" title="Toggle Watermark Stroke Order Guide">
-                  <i class="fa-solid fa-eye"></i>
-                  <span>Guide: ON</span>
-                </button>
-                <button id="toggle-numbers-btn" class="tool-btn active" title="Toggle Stroke Order Numbers">
-                  <i class="fa-solid fa-list-ol"></i>
-                  <span>Numbers: ON</span>
-                </button>
-              </div>
-
-              <div class="tool-group">
-                <span class="tool-label">Canvas Actions</span>
-                <button id="canvas-play-animation" class="tool-btn accent" title="Play Animated Stroke Order">
-                  <i class="fa-solid fa-play"></i>
-                  <span>Animate Strokes</span>
-                </button>
-                <button id="canvas-undo-btn" class="tool-btn" title="Undo Last Stroke">
-                  <i class="fa-solid fa-rotate-left"></i>
-                  <span>Undo Stroke</span>
-                </button>
-                <button id="canvas-clear-btn" class="tool-btn danger" title="Clear Canvas">
-                  <i class="fa-solid fa-eraser"></i>
-                  <span>Clear Drawing</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="canvas-card glass-panel">
-              <div class="canvas-wrapper" id="canvas-wrapper">
-                <div id="svg-stroke-guide"></div>
-                <canvas id="practice-canvas" width="520" height="520"></canvas>
-              </div>
-
-              <div class="canvas-actions">
-                <span id="pencil-touch-feedback" class="pencil-feedback">
-                  <i class="fa-solid fa-pencil"></i> Touch & Apple Pencil Ready
-                </span>
-                <button id="mark-mastered-btn" class="btn btn-success">
-                  <i class="fa-solid fa-check"></i> Mark Reviewed (+1)
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW 4: INTERACTIVE QUIZ SECTION -->
-      <section id="tab-quiz" class="tab-page">
-        <div id="quiz-start-screen" class="quiz-container glass-panel">
-          <div class="quiz-header-hero">
-            <div class="quiz-icon-hero"><i class="fa-solid fa-graduation-cap"></i></div>
-            <h2>Kanji Mastery Quiz</h2>
-            <p>Test your knowledge of Japanese Kanji meanings, Hiragana readings, and vocabulary with interactive multiple-choice questions.</p>
-          </div>
-
-          <div class="quiz-setup-box">
-            <div class="setup-row">
-              <label><i class="fa-solid fa-filter"></i> Target Level:</label>
-              <div class="chip-group" id="quiz-level-chips">
-                <button class="chip active" data-level="all">All Levels</button>
-                <button class="chip" data-level="N5">JLPT N5</button>
-                <button class="chip" data-level="N4">JLPT N4</button>
-                <button class="chip" data-level="N3">JLPT N3</button>
-                <button class="chip" data-level="N2">JLPT N2</button>
-                <button class="chip" data-level="N1">JLPT N1</button>
-              </div>
-            </div>
-
-            <div class="setup-row">
-              <label><i class="fa-solid fa-list-ol"></i> Question Count:</label>
-              <div class="chip-group" id="quiz-count-chips">
-                <button class="chip active" data-count="5">5 Questions</button>
-                <button class="chip" data-count="10">10 Questions</button>
-                <button class="chip" data-count="20">20 Questions</button>
-                <button class="chip" data-count="infinite">Infinite Loop (∞)</button>
-              </div>
-            </div>
-
-            <div class="setup-row">
-              <label><i class="fa-solid fa-sliders"></i> Quiz Mode:</label>
-              <div class="chip-group" id="quiz-type-chips">
-                <button class="chip active" data-type="meaning">Kanji → English Meaning</button>
-                <button class="chip" data-type="reading">Kanji → Kana (Hiragana)</button>
-                <button class="chip" data-type="mixed">Mixed Challenge</button>
-              </div>
-            </div>
-          </div>
-
-          <button id="start-quiz-btn" class="btn btn-primary btn-xl">
-            <i class="fa-solid fa-play"></i> Start Quiz Now
-          </button>
-        </div>
-
-        <div id="quiz-active-screen" class="quiz-container glass-panel hidden">
-          <div class="quiz-status-bar">
-            <span>Question <strong id="quiz-current-step">1</strong> of <strong id="quiz-total-step">5</strong></span>
-            <span>Score: <strong id="quiz-current-score" class="text-gold">0</strong></span>
-            <button id="end-infinite-quiz-btn" class="btn btn-secondary btn-sm hidden">Finish Session</button>
-          </div>
-
-          <div class="quiz-question-card">
-            <span class="quiz-prompt-subtitle" id="quiz-prompt-label"></span>
-            <div class="quiz-kanji-target" id="quiz-kanji-prompt"></div>
-            <div class="quiz-hint-readings" id="quiz-prompt-hint"></div>
-          </div>
-
-          <div class="quiz-options-grid" id="quiz-options-container"></div>
-
-          <div id="quiz-feedback-box" class="quiz-feedback-box hidden">
-            <div id="quiz-feedback-msg" class="quiz-feedback-msg"></div>
-            <button id="quiz-next-question-btn" class="btn btn-primary">Next Question <i class="fa-solid fa-arrow-right"></i></button>
-          </div>
-        </div>
-
-        <div id="quiz-results-screen" class="quiz-container glass-panel hidden">
-          <div class="quiz-results-inner">
-            <i class="fa-solid fa-trophy text-gold quiz-results-icon"></i>
-            <h2 id="quiz-result-title"></h2>
-            <p id="quiz-result-summary"></p>
-
-            <div class="quiz-results-actions">
-              <button id="quiz-retry-btn" class="btn btn-secondary"><i class="fa-solid fa-rotate-right"></i> Try Again</button>
-              <button id="quiz-finish-btn" class="btn btn-primary"><i class="fa-solid fa-house"></i> Return to Library</button>
             </div>
           </div>
         </div>

@@ -442,7 +442,39 @@ function renderGridPage() {
 // DETAIL MODAL WITH RADICALS, AUDIO & SEQUENTIAL STROKE ANIMATION
 // ==========================================================================
 
-function renderAnimatedStrokeSvg(container, strokePaths, scale, viewBoxSize, baseWidth, activeWidth, timerRefName, onComplete) {
+function getStrokeStartPoint(pathD) {
+  const match = String(pathD || '').match(/^[Mm]\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  return { x: parseFloat(match[1]), y: parseFloat(match[2]) };
+}
+
+function getCenteredSvgTransform(groupEl, viewBoxSize) {
+  let bbox = null;
+  try {
+    const raw = groupEl.getBBox();
+    if (raw && raw.width > 0 && raw.height > 0) {
+      bbox = raw;
+    }
+  } catch (e) {}
+
+  if (!bbox) {
+    bbox = { x: 0, y: 0, width: 109, height: 109 };
+  }
+
+  const targetSpan = viewBoxSize * 0.64;
+  const maxScale = (viewBoxSize * 0.66) / 100;
+  const scale = Math.min(maxScale, targetSpan / Math.max(bbox.width, bbox.height, 1));
+  const cx = bbox.x + bbox.width / 2;
+  const cy = bbox.y + bbox.height / 2;
+
+  return {
+    tx: viewBoxSize / 2 - cx * scale,
+    ty: viewBoxSize / 2 - cy * scale,
+    scale
+  };
+}
+
+function renderAnimatedStrokeSvg(container, strokePaths, viewBoxSize, baseWidth, activeWidth, timerRefName, onComplete) {
   const stepDelay = viewBoxSize === 140 ? 450 : 550;
   let strokeIdx = 0;
 
@@ -458,32 +490,46 @@ function renderAnimatedStrokeSvg(container, strokePaths, scale, viewBoxSize, bas
 
   clearExistingTimer();
 
+  const allPathsHtml = strokePaths
+    .map(
+      (p) =>
+        `<path d="${escapeHtml(p)}" vector-effect="non-scaling-stroke" stroke="#a5b4fc" stroke-width="${baseWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none" visibility="hidden" />`
+    )
+    .join('');
+
+  container.innerHTML = `<svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;"><g class="stroke-paths-layer">${allPathsHtml}</g></svg>`;
+
+  const groupEl = container.querySelector('.stroke-paths-layer');
+  const { tx, ty, scale } = getCenteredSvgTransform(groupEl, viewBoxSize);
+  groupEl.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`);
+
+  const pathEls = Array.from(groupEl.querySelectorAll('path'));
+  const baseColor = timerRefName === 'modal' ? '#ddd6fe' : '#3b1d6e';
+  const activeColor = '#f59e0b';
+
   function drawStep() {
-    if (strokeIdx >= strokePaths.length) {
-      const allSvg = strokePaths
-        .map(
-          (p) =>
-            `<path d="${escapeHtml(p)}" transform="scale(${scale})" stroke="#a5b4fc" stroke-width="${baseWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none" />`
-        )
-        .join('');
-      container.innerHTML = `<svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;"><g>${allSvg}</g></svg>`;
+    if (strokeIdx >= pathEls.length) {
+      pathEls.forEach((el) => {
+        el.setAttribute('visibility', 'visible');
+        el.setAttribute('stroke', baseColor);
+        el.setAttribute('stroke-width', String(baseWidth));
+      });
       if (onComplete) onComplete();
       return;
     }
 
-    const visiblePaths = strokePaths.slice(0, strokeIdx + 1);
-    const pathsHtml = visiblePaths
-      .map((p, i) => {
+    pathEls.forEach((el, i) => {
+      if (i <= strokeIdx) {
         const isCurrent = i === strokeIdx;
-        const color = isCurrent ? '#fbbf24' : timerRefName === 'modal' ? '#a5b4fc' : '#6366f1';
-        const width = isCurrent ? activeWidth : baseWidth;
-        return `<path d="${escapeHtml(p)}" transform="scale(${scale})" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" fill="none" />`;
-      })
-      .join('');
+        el.setAttribute('visibility', 'visible');
+        el.setAttribute('stroke', isCurrent ? activeColor : baseColor);
+        el.setAttribute('stroke-width', String(isCurrent ? activeWidth : baseWidth));
+      } else {
+        el.setAttribute('visibility', 'hidden');
+      }
+    });
 
-    container.innerHTML = `<svg viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" style="width:100%; height:100%;"><g>${pathsHtml}</g></svg>`;
     strokeIdx++;
-
     const nextTimer = setTimeout(drawStep, stepDelay);
     if (timerRefName === 'modal') modalStrokeTimer = nextTimer;
     else canvasStrokeTimer = nextTimer;
@@ -507,7 +553,7 @@ function animateModalStrokes(strokePaths) {
     return;
   }
 
-  renderAnimatedStrokeSvg(strokeContainer, strokePaths, 1.3, 140, 4.5, 6, 'modal');
+  renderAnimatedStrokeSvg(strokeContainer, strokePaths, 140, 3.5, 5, 'modal');
 }
 
 function openModal(id) {
@@ -582,7 +628,9 @@ function openModal(id) {
     }
   }
 
-  // Stroke Order Animation
+  // Stroke Order Animation (unhide modal first so SVG getBBox measures accurately)
+  document.getElementById('kanji-detail-modal').classList.remove('hidden');
+
   const strokePaths = k.strokePaths || [];
   animateModalStrokes(strokePaths);
 
@@ -593,8 +641,6 @@ function openModal(id) {
       animateModalStrokes(strokePaths);
     };
   }
-
-  document.getElementById('kanji-detail-modal').classList.remove('hidden');
 
   document.getElementById('modal-practice-direct-btn').onclick = () => {
     closeModal();
@@ -893,7 +939,7 @@ function renderPracticeSvgGuide() {
 
   const strokePaths = currentPracticeKanji.strokePaths || [];
   if (!showGuide || strokePaths.length === 0) {
-    guideLayer.style.opacity = strokePaths.length === 0 ? '0.15' : '0';
+    guideLayer.style.opacity = strokePaths.length === 0 ? '0.18' : '0';
     if (strokePaths.length === 0 && showGuide) {
       guideLayer.innerHTML = `<div class="svg-fallback-kanji">${escapeHtml(currentPracticeKanji.kanji || '')}</div>`;
     } else {
@@ -902,22 +948,44 @@ function renderPracticeSvgGuide() {
     return;
   }
 
-  guideLayer.style.opacity = '0.35';
+  const isDark = document.body.classList.contains('dark-theme');
+  const guideStrokeColor = isDark ? '#ddd6fe' : '#3b1d6e';
+  const numberFill = isDark ? '#ffffff' : '#2e1065';
+  const numberHalo = isDark ? '#12101a' : '#ffffff';
+  guideLayer.style.opacity = isDark ? '0.28' : '0.24';
 
   const pathsHtml = strokePaths
-    .map((pathD, idx) => {
-      const numLabel = showNumbers
-        ? `<text x="${20 + idx * 15}" y="${30 + idx * 12}" fill="#6366f1" font-size="14" font-weight="bold">${idx + 1}</text>`
-        : '';
-      return `<path d="${escapeHtml(pathD)}" transform="scale(5.2)" stroke="#a5b4fc" stroke-width="8" fill="none" /> ${numLabel}`;
-    })
+    .map(
+      (pathD) =>
+        `<path d="${escapeHtml(pathD)}" vector-effect="non-scaling-stroke" stroke="${guideStrokeColor}" stroke-width="9" fill="none" />`
+    )
     .join('');
 
   guideLayer.innerHTML = `
     <svg viewBox="0 0 520 520" style="width:100%; height:100%;">
-      <g stroke-linecap="round" stroke-linejoin="round">${pathsHtml}</g>
+      <g class="stroke-paths-layer" stroke-linecap="round" stroke-linejoin="round">${pathsHtml}</g>
+      <g class="stroke-numbers-layer"></g>
     </svg>
   `;
+
+  const svgEl = guideLayer.querySelector('svg');
+  const pathsGroup = svgEl.querySelector('.stroke-paths-layer');
+  const numbersGroup = svgEl.querySelector('.stroke-numbers-layer');
+  const { tx, ty, scale } = getCenteredSvgTransform(pathsGroup, 520);
+
+  pathsGroup.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)}) scale(${scale.toFixed(4)})`);
+
+  if (showNumbers && numbersGroup) {
+    numbersGroup.innerHTML = strokePaths
+      .map((pathD, idx) => {
+        const pt = getStrokeStartPoint(pathD);
+        if (!pt) return '';
+        const x = Math.min(502, Math.max(16, tx + pt.x * scale));
+        const y = Math.min(504, Math.max(20, ty + pt.y * scale - 6));
+        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${numberFill}" stroke="${numberHalo}" stroke-width="3.5" paint-order="stroke" font-size="14" font-weight="800" text-anchor="middle">${idx + 1}</text>`;
+      })
+      .join('');
+  }
 }
 
 function playCanvasStrokeAnimation() {
@@ -933,7 +1001,7 @@ function playCanvasStrokeAnimation() {
   if (!guideLayer) return;
   guideLayer.style.opacity = '1';
 
-  renderAnimatedStrokeSvg(guideLayer, strokePaths, 5.2, 520, 8, 12, 'canvas', () => {
+  renderAnimatedStrokeSvg(guideLayer, strokePaths, 520, 9, 12, 'canvas', () => {
     canvasStrokeTimer = setTimeout(renderPracticeSvgGuide, 1000);
   });
 }
@@ -1372,6 +1440,8 @@ function switchTab(tabId) {
     renderStatsTab();
   } else if (tabId === 'tab-flashcards') {
     renderCurrentFlashcard();
+  } else if (tabId === 'tab-practice') {
+    renderPracticeSvgGuide();
   }
 }
 
@@ -1507,6 +1577,7 @@ function bindStaticEvents() {
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) metaTheme.setAttribute('content', isDark ? '#09090b' : '#ffffff');
       redrawAllStrokes();
+      renderPracticeSvgGuide();
     };
   }
 }
